@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { sign } from '../../src/jwt/index.js'
 import server from '../../src/http/server/index.js'
 import { authorise, mcqserver } from '../../src/http/middlewares/index.js'
+import MCP from '../../src/mcp/mcp/index.js'
+import { loadTools } from '../../src/tooling/loader/index.js'
 
 const SECRET = 'mcp-integration-test-secret-32ch'
 
@@ -53,20 +55,27 @@ test('MCP protocol', async t => {
   t.before(async () => {
     const { mkdir, writeFile } = await import('node:fs/promises')
     await mkdir(join(toolsDir, 'data-read'), { recursive: true })
+    await writeFile(`${toolsDir}/data-read/package.json`, JSON.stringify({
+      type: 'module',
+      mcq: {
+        name: 'data.read',
+        description: 'Read data',
+        roles: ['reader']
+      }
+    }))
     await writeFile(`${toolsDir}/data-read/index.js`, `
 import { z } from 'zod'
 export const tool = {
-  name: 'data.read',
-  description: 'Read data',
-  roles: ['reader'],
-  inputSchema: z.object({ id: z.string() }),
-  outputSchema: z.object({ found: z.boolean() }),
+  inputs: z.object({ id: z.string() }),
+  outputs: z.object({ found: z.boolean() }),
   handler: async args => ({ found: args.id === 'exists' })
 }
 `)
+    const tools = await loadTools(toolsDir)
+    const mcp = new MCP({ tools, path: '/mcp' })
     srv = await start(server()
       .use(authorise({ secret: SECRET }))
-      .use(await mcqserver({ toolsDir, path: '/mcp' }))
+      .use(mcqserver({ path: '/mcp', mcp }))
     )
     port = srv.address().port
   })
@@ -109,20 +118,27 @@ test('MCP RBAC', async t => {
   t.before(async () => {
     const { mkdir, writeFile } = await import('node:fs/promises')
     await mkdir(join(toolsDir, 'admin-delete'), { recursive: true })
+    await writeFile(`${toolsDir}/admin-delete/package.json`, JSON.stringify({
+      type: 'module',
+      mcq: {
+        name: 'admin.delete',
+        description: 'Delete resource',
+        roles: ['admin']
+      }
+    }))
     await writeFile(`${toolsDir}/admin-delete/index.js`, `
 import { z } from 'zod'
 export const tool = {
-  name: 'admin.delete',
-  description: 'Delete resource',
-  roles: ['admin'],
-  inputSchema: z.object({ id: z.string() }),
-  outputSchema: z.object({ deleted: z.boolean() }),
+  inputs: z.object({ id: z.string() }),
+  outputs: z.object({ deleted: z.boolean() }),
   handler: async () => ({ deleted: true })
 }
 `)
+    const tools = await loadTools(toolsDir)
+    const mcp = new MCP({ tools, path: '/mcp' })
     srv = await start(server()
       .use(authorise({ secret: SECRET }))
-      .use(await mcqserver({ toolsDir, path: '/mcp' }))
+      .use(mcqserver({ path: '/mcp', mcp }))
     )
     port = srv.address().port
   })

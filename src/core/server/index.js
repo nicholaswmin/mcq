@@ -1,20 +1,23 @@
 import { ForbiddenError } from '../errors/index.js'
+import { Tool } from '../tool/index.js'
 
 export const createCoreServer = (mcpServer, ctxStore) => ({
   registerTool: def => {
-    mcpServer.registerTool(def.name, {
-      description: def.description,
-      inputSchema: def.inputSchema,
-      outputSchema: def.outputSchema
+    const tool = Tool.make(def)
+
+    mcpServer.registerTool(tool.name, {
+      description: tool.description,
+      inputSchema: tool.inputs,
+      outputSchema: tool.outputs
     }, async args => {
       const ctx = ctxStore.getStore() || {}
 
-      if (def.roles?.length) {
+      if (tool.roles?.length) {
         if (!ctx.user) throw new ForbiddenError('authentication required')
-        ctx.user.requireAny(def.roles)
+        if (!tool.allows(ctx.user)) throw new ForbiddenError('missing roles')
       }
 
-      return def.handler(args, ctx)
+      return tool.handler(args, ctx)
     })
   }
 })

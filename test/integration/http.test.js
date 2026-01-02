@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { sign } from '../../src/jwt/index.js'
 import server from '../../src/http/server/index.js'
 import { authorise, mcqserver, blocklist } from '../../src/http/middlewares/index.js'
+import MCP from '../../src/mcp/mcp/index.js'
+import { loadTools } from '../../src/tooling/loader/index.js'
 
 const SECRET = 'integration-test-secret-32chars!'
 
@@ -46,20 +48,27 @@ test('full HTTP stack', async t => {
   t.before(async () => {
     const { mkdir, writeFile } = await import('node:fs/promises')
     await mkdir(join(toolsDir, 'ping'), { recursive: true })
+    await writeFile(`${toolsDir}/ping/package.json`, JSON.stringify({
+      type: 'module',
+      mcq: {
+        name: 'test.ping',
+        description: 'Test ping',
+        roles: ['tester']
+      }
+    }))
     await writeFile(`${toolsDir}/ping/index.js`, `
 import { z } from 'zod'
 export const tool = {
-  name: 'test.ping',
-  description: 'Test ping',
-  roles: ['tester'],
-  inputSchema: z.object({ msg: z.string().optional() }),
-  outputSchema: z.object({ pong: z.boolean() }),
+  inputs: z.object({ msg: z.string().optional() }),
+  outputs: z.object({ pong: z.boolean() }),
   handler: async () => ({ pong: true })
 }
 `)
+    const tools = await loadTools(toolsDir)
+    const mcp = new MCP({ tools, path: '/mcp' })
     srv = await start(server()
       .use(authorise({ secret: SECRET }))
-      .use(await mcqserver({ toolsDir, path: '/mcp' }))
+      .use(mcqserver({ path: '/mcp', mcp }))
     )
     port = srv.address().port
   })
@@ -124,20 +133,27 @@ test('RBAC integration', async t => {
   t.before(async () => {
     const { mkdir, writeFile } = await import('node:fs/promises')
     await mkdir(join(toolsDir, 'admin-action'), { recursive: true })
+    await writeFile(`${toolsDir}/admin-action/package.json`, JSON.stringify({
+      type: 'module',
+      mcq: {
+        name: 'admin.action',
+        description: 'Admin only',
+        roles: ['admin']
+      }
+    }))
     await writeFile(`${toolsDir}/admin-action/index.js`, `
 import { z } from 'zod'
 export const tool = {
-  name: 'admin.action',
-  description: 'Admin only',
-  roles: ['admin'],
-  inputSchema: z.object({}),
-  outputSchema: z.object({ ok: z.boolean() }),
+  inputs: z.object({}),
+  outputs: z.object({ ok: z.boolean() }),
   handler: async () => ({ ok: true })
 }
 `)
+    const tools = await loadTools(toolsDir)
+    const mcp = new MCP({ tools, path: '/mcp' })
     srv = await start(server()
       .use(authorise({ secret: SECRET }))
-      .use(await mcqserver({ toolsDir, path: '/mcp' }))
+      .use(mcqserver({ path: '/mcp', mcp }))
     )
     port = srv.address().port
   })
@@ -226,20 +242,27 @@ test('blocklist integration', async t => {
   t.before(async () => {
     const { mkdir, writeFile } = await import('node:fs/promises')
     await mkdir(join(toolsDir, 'open'), { recursive: true })
+    await writeFile(`${toolsDir}/open/package.json`, JSON.stringify({
+      type: 'module',
+      mcq: {
+        name: 'test.open',
+        description: 'Open tool'
+      }
+    }))
     await writeFile(`${toolsDir}/open/index.js`, `
 import { z } from 'zod'
 export const tool = {
-  name: 'test.open',
-  description: 'Open tool',
-  inputSchema: z.object({}),
-  outputSchema: z.object({}),
+  inputs: z.object({}),
+  outputs: z.object({}),
   handler: async () => ({})
 }
 `)
+    const tools = await loadTools(toolsDir)
+    const mcp = new MCP({ tools, path: '/mcp' })
     srv = await start(server()
       .use(blocklist({ list: [blockedToken.slice(0, 20)] }))
       .use(authorise({ secret: SECRET }))
-      .use(await mcqserver({ toolsDir, path: '/mcp' }))
+      .use(mcqserver({ path: '/mcp', mcp }))
     )
     port = srv.address().port
   })

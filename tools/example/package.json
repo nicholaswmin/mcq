@@ -1,0 +1,8 @@
+{
+  "type": "module",
+  "mcq": {
+    "name": "example.echo",
+    "description": "Echoes the provided message back with a timestamp",
+    "roles": ["db.read"]
+  }
+}

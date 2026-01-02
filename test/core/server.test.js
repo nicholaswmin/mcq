@@ -18,8 +18,8 @@ test('CoreServer', async t => {
       core.registerTool({
         name: 'test.echo',
         description: 'Echo test',
-        inputSchema: { type: 'object' },
-        outputSchema: { type: 'object' },
+        inputs: { type: 'object' },
+        outputs: { type: 'object' },
         handler: async () => ({})
       })
 
@@ -50,8 +50,8 @@ test('CoreServer', async t => {
         name: 'read.data',
         description: 'Read data',
         roles: ['db.read'],
-        inputSchema: { type: 'object' },
-        outputSchema: { type: 'object' },
+        inputs: { type: 'object' },
+        outputs: { type: 'object' },
         handler: async () => ({ ok: true })
       })
 
@@ -67,8 +67,8 @@ test('CoreServer', async t => {
         name: 'write.data',
         description: 'Write data',
         roles: ['db.read', 'db.write'],
-        inputSchema: { type: 'object' },
-        outputSchema: { type: 'object' },
+        inputs: { type: 'object' },
+        outputs: { type: 'object' },
         handler: async () => ({ ok: true })
       })
 
@@ -84,8 +84,8 @@ test('CoreServer', async t => {
         name: 'admin.op',
         description: 'Admin operation',
         roles: ['db.admin'],
-        inputSchema: { type: 'object' },
-        outputSchema: { type: 'object' },
+        inputs: { type: 'object' },
+        outputs: { type: 'object' },
         handler: async () => ({ ok: true })
       })
 
@@ -102,8 +102,8 @@ test('CoreServer', async t => {
       core.registerTool({
         name: 'public.op',
         description: 'Public operation',
-        inputSchema: { type: 'object' },
-        outputSchema: { type: 'object' },
+        inputs: { type: 'object' },
+        outputs: { type: 'object' },
         handler: async () => ({ ok: true })
       })
 
@@ -119,8 +119,8 @@ test('CoreServer', async t => {
         name: 'open.op',
         description: 'Open operation',
         roles: [],
-        inputSchema: { type: 'object' },
-        outputSchema: { type: 'object' },
+        inputs: { type: 'object' },
+        outputs: { type: 'object' },
         handler: async () => ({ ok: true })
       })
 
@@ -134,8 +134,8 @@ test('CoreServer', async t => {
       core.registerTool({
         name: 'anon.op',
         description: 'Anonymous operation',
-        inputSchema: { type: 'object' },
-        outputSchema: { type: 'object' },
+        inputs: { type: 'object' },
+        outputs: { type: 'object' },
         handler: async () => ({ ok: true })
       })
 
@@ -150,8 +150,8 @@ test('CoreServer', async t => {
         name: 'auth.op',
         description: 'Auth required',
         roles: ['db.read'],
-        inputSchema: { type: 'object' },
-        outputSchema: { type: 'object' },
+        inputs: { type: 'object' },
+        outputs: { type: 'object' },
         handler: async () => ({ ok: true })
       })
 
@@ -181,8 +181,8 @@ test('CoreServer', async t => {
       core.registerTool({
         name: 'ctx.test',
         description: 'Context test',
-        inputSchema: { type: 'object' },
-        outputSchema: { type: 'object' },
+        inputs: { type: 'object' },
+        outputs: { type: 'object' },
         handler: async (args, ctx) => {
           handlerCtx = ctx
           return {}

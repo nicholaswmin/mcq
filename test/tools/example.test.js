@@ -1,14 +1,17 @@
 import { test } from 'node:test'
 import { z } from 'zod'
+import { loadTools } from '../../src/tooling/loader/index.js'
 
 test('example.echo tool', async t => {
   let tool
 
   t.before(async () => {
-    tool = (await import('../../tools/example/index.js')).tool
+    const dir = new URL('../../tools', import.meta.url).pathname
+    const tools = await loadTools(dir)
+    tool = tools.find(t => t.name === 'example.echo')
   })
 
-  await t.test('exports valid ToolDefinition', async t => {
+  await t.test('loads from manifest + code', async t => {
     await t.test('has name', () => {
       t.assert.strictEqual(tool.name, 'example.echo')
     })
@@ -18,14 +21,18 @@ test('example.echo tool', async t => {
       t.assert.ok(tool.description.length > 0)
     })
 
-    await t.test('has inputSchema', () => {
-      t.assert.ok(tool.inputSchema)
-      t.assert.ok(tool.inputSchema instanceof z.ZodType)
+    await t.test('has roles', () => {
+      t.assert.deepStrictEqual(tool.roles, ['db.read'])
     })
 
-    await t.test('has outputSchema', () => {
-      t.assert.ok(tool.outputSchema)
-      t.assert.ok(tool.outputSchema instanceof z.ZodType)
+    await t.test('has inputs', () => {
+      t.assert.ok(tool.inputs)
+      t.assert.ok(tool.inputs instanceof z.ZodType)
+    })
+
+    await t.test('has outputs', () => {
+      t.assert.ok(tool.outputs)
+      t.assert.ok(tool.outputs instanceof z.ZodType)
     })
 
     await t.test('has handler function', () => {

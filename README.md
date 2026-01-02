@@ -1,183 +1,137 @@
-# MCQ
+# mcq
 
-Minimal MCP HTTP server wrapper.
+Batteries-included MCP over plain Node HTTP.
 
-Node 22+.
+- Tools as plug-n-play ESM folders
+- Middleware like Express (`.use`, `.listen`)
+- JWT-based per-tool roles
+- No frameworks; minimal deps
 
-MCP over plain Node HTTP:
-
-- endpoint: `POST /mcp` (configurable)
-- content-type: `application/json`
-- auth: `Authorization: Bearer <jwt>` (HS256)
+Node >= 22. ESM only.
 
 ## Install
 
-```bash
-npm i
-```
-
-## Quick Start
-
-Set `JWT_SECRET`, mint a token, and start the server:
+Install from GitHub.
 
 ```bash
-export JWT_SECRET='replace-me-with-a-long-random-string'
-
-TOKEN="$(npx mcq mint --roles db.read --sub user-1)"
-npx mcq start --port 7357 --path /mcp
+npm i github.com/nicholaswmin/mcq
 ```
 
-Initialize (JSON-RPC over HTTP):
+## Server
+  
+  Create `server.js`.
+  
+  ```js
+  import { MCQ } from 'mcq'
+  
+  new MCQ('./tools').listen(3000, {
+    secret: process.env.JWT_SECRET,
+    stderr: process.stderr.write // or own log(msg)
+  })
+  ```
+  
+  Run it.   
 
 ```bash
-curl -sS http://127.0.0.1:7357/mcp \
-  -H 'content-type: application/json' \
-  -H 'accept: application/json, text/event-stream' \
-  -H "authorization: Bearer $TOKEN" \
-  --data '{
-    "jsonrpc":"2.0",
-    "id":1,
-    "method":"initialize",
-    "params":{
-      "protocolVersion":"2024-11-05",
-      "clientInfo":{"name":"curl","version":"0"},
-      "capabilities":{}
-    }
-  }'
+JWT_SECRET='bob-alice-123' npm start
 ```
 
-List tools:
+## Plug tools
+
+Scaffold a tool:
 
 ```bash
-curl -sS http://127.0.0.1:7357/mcp \
-  -H 'content-type: application/json' \
-  -H 'accept: application/json, text/event-stream' \
-  -H "authorization: Bearer $TOKEN" \
-  --data '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+npx mcq tool mongo
 ```
 
-Call a tool:
+Creates `tools/mongo/` with `package.json` and `index.js`.
 
-```bash
-curl -sS http://127.0.0.1:7357/mcp \
-  -H 'content-type: application/json' \
-  -H 'accept: application/json, text/event-stream' \
-  -H "authorization: Bearer $TOKEN" \
-  --data '{
-    "jsonrpc":"2.0",
-    "id":3,
-    "method":"tools/call",
-    "params":{
-      "name":"example.echo",
-      "arguments":{"message":"hello"}
-    }
-  }'
-```
+Edit the metadata:
 
-## Configuration
-
-Environment variables:
-
-- `JWT_SECRET` (required): shared HS256 HMAC secret
-- `TOOLS_DIR` (default `./tools`): tool directory
-- `RATE_LIMIT_PER_HOUR` (default `0`): set `> 0` to enable rate limiting
-- `JWT_BLOCKLIST` (default empty): comma-separated token strings/prefixes
-
-CLI:
-
-- `mcq start --port 7357 --path /mcp`
-- `mcq mint --roles a,b --sub user-1 --iss https://mcq.local --aud mcq --days 7`
-- `mcq status`
-
-## Add Tools
-
-Tools are loaded from `TOOLS_DIR` (default `./tools`).
-
-Each tool is a folder with `index.js` exporting `tool`:
-
-```text
-tools/
-  example/
-    index.js
-```
-
-Tool definition fields:
-
-- `name` (string)
-- `description` (string)
-- `roles?` (string[]) required roles to call (optional)
-- `inputSchema` (zod)
-- `outputSchema` (zod)
-- `handler(args, ctx)` (async)
-
-Handler context (`ctx`) fields:
-
-- `user` (decoded claims wrapped in `User`, or `undefined`)
-- `log` (function)
-
-Example:
-
-```js
-import { z } from 'zod'
-
-export const tool = {
-  name: 'example.echo',
-  description: 'Echo a message',
-  roles: ['db.read'],
-  inputSchema: z.object({ message: z.string() }),
-  outputSchema: z.object({ echo: z.string(), timestamp: z.number() }),
-  handler: async (args, ctx) => {
-    ctx.log('example.echo', { sub: ctx.user?.sub })
-    return { echo: args.message, timestamp: Date.now() }
+```json
+// tools/mongo/package.json
+{
+  "type": "module",
+  "mcq": {
+    "name": "mongo.find",
+    "description": "Find documents in a collection",
+    "roles": ["db.read"]
   }
 }
 ```
 
-Notes:
+Edit the handler:
 
-- Tools should not import HTTP or JWT code.
-- Restart the server to pick up new tools or code changes.
+```js
+// tools/mongo/index.js
+import { z } from 'zod'
 
-## File Layout
+const inputs = z.object({
+  collection: z.string(),
+  query: z.record(z.unknown()).default({})
+})
 
-Top-level (excluding `node_modules/`):
+const outputs = z.object({
+  docs: z.array(z.record(z.unknown()))
+})
 
-```text
-.
-  .github/
-  src/
-  test/
-  tools/
-  package.json
+export const tool = {
+  inputs,
+  outputs,
+  handler: async (args, ctx) => {
+    ctx.log('mongo.find', { sub: ctx.user?.sub })
+    const docs = await ctx.db
+      .collection(args.collection)
+      .find(args.query)
+      .toArray()
+    return { docs }
+  }
+}
 ```
 
-Source layout (without `index.js` noise):
+Restart the server to pick up changes.
 
-```text
-src/
-  cli/
-  core/
-    errors/
-    server/
-    user/
-  http/
-    middlewares/
-      auth/
-      block/
-      log/
-      mcqserver/
-      rate/
-    server/
-    util/
-  jwt/
-  mcp/
-    loader/
-    mcp/
-test/
-tools/
+## Run
+
+Set `JWT_SECRET`, mint a token, and start.
+
+```bash
+export JWT_SECRET='replace-me-with-a-long-random-string'
+TOKEN="$(npx mcq mint --roles db.read --sub user-1)"
+npx mcq start --port 3000 --path /mcp
 ```
 
-## Development
+## Users
+
+Users come from JWT claims in `Authorization: Bearer <token>`.
+
+```bash
+TOKEN="$(npx mcq mint --sub user-1 --roles db.read,admin)"
+```
+
+Claims:
+
+- `sub` (string)
+- `roles` (string[])
+- `email` (optional)
+
+### Roles
+
+If a tool declares roles, the caller must have **any** one of them.
+
+## Call
+
+JSON-RPC over `POST /mcp`.
+
+```bash
+curl -sS http://127.0.0.1:3000/mcp \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -H "authorization: Bearer $TOKEN" \
+  --data '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"hello.world","arguments":{"name":"mcq"}}}'
+```
+
+## Run tests
 
 ```bash
 npm test

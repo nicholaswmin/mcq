@@ -3,22 +3,15 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import {
   StreamableHTTPServerTransport
 } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { loadTools } from '../loader/index.js'
 import { createCoreServer } from '../../core/server/index.js'
 import { json, readJson } from '../../http/util/index.js'
 
 export default class MCP {
-  constructor({ toolsDir, path = '/mcp', log } = {}) {
+  constructor({ tools = [], path = '/mcp', log } = {}) {
     this.path = path
     this.log = typeof log === 'function' ? log : () => {}
-    this.tools = []
+    this.tools = Array.isArray(tools) ? tools : []
     this.ctxStore = new AsyncLocalStorage()
-
-    this.ready = this.#init(toolsDir)
-  }
-
-  async #init(toolsDir) {
-    this.tools = await loadTools(toolsDir)
   }
 
   http = ({ getUser } = {}) => async (req, res) => {
@@ -39,8 +32,6 @@ export default class MCP {
 
     const user = getUser ? getUser(req) : undefined
     const ctx = { user, log: this.log }
-
-    await this.ready
 
     const mcpServer = new McpServer({ name: 'mcq', version: '1.0.0' })
     const coreServer = createCoreServer(mcpServer, this.ctxStore)

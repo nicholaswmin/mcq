@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { mkdir, writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { loadTools } from '../../src/mcp/loader/index.js'
+import { loadTools } from '../../src/tooling/loader/index.js'
 
 const BASE = join(process.cwd(), 'test/mcp/fixtures')
 
@@ -17,12 +17,17 @@ test('tool loader', async t => {
       join(dir, 'valid/index.js'),
       `import { z } from 'zod'
 export const tool = {
-  name: 'test.tool',
-  description: 'A test tool',
-  inputSchema: z.object({}),
-  outputSchema: z.object({}),
+  inputs: z.object({}),
+  outputs: z.object({}),
   handler: async () => ({})
 }`
+    )
+    await writeFile(
+      join(dir, 'valid/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: { name: 'test.tool', description: 'A test tool' }
+      })
     )
 
     const tools = await loadTools(dir)
@@ -37,6 +42,13 @@ export const tool = {
       join(dir, 'bad/index.js'),
       `export const notTool = {}`
     )
+    await writeFile(
+      join(dir, 'bad/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: { name: 'test.bad', description: 'Bad tool' }
+      })
+    )
 
     await t.assert.rejects(
       () => loadTools(dir),
@@ -49,12 +61,19 @@ export const tool = {
     await mkdir(join(dir, 'bad'), { recursive: true })
     await writeFile(
       join(dir, 'bad/index.js'),
-      `export const tool = { description: 'no name' }`
+      `export const tool = { handler: async () => ({}) }`
+    )
+    await writeFile(
+      join(dir, 'bad/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: { name: 'test.bad', description: 'Bad tool' }
+      })
     )
 
     await t.assert.rejects(
       () => loadTools(dir),
-      /invalid.*definition|name/i
+      /invalid.*definition|inputs|zod/i
     )
   })
 
@@ -68,34 +87,49 @@ export const tool = {
       join(dir, 'tool-a/index.js'),
       `import { z } from 'zod'
 export const tool = {
-  name: 'a',
-  description: 'Tool A',
-  inputSchema: z.object({}),
-  outputSchema: z.object({}),
+  inputs: z.object({}),
+  outputs: z.object({}),
   handler: async () => ({})
 }`
+    )
+    await writeFile(
+      join(dir, 'tool-a/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: { name: 'a', description: 'Tool A' }
+      })
     )
     await writeFile(
       join(dir, 'tool-b/index.js'),
       `import { z } from 'zod'
 export const tool = {
-  name: 'b',
-  description: 'Tool B',
-  inputSchema: z.object({}),
-  outputSchema: z.object({}),
+  inputs: z.object({}),
+  outputs: z.object({}),
   handler: async () => ({})
 }`
+    )
+    await writeFile(
+      join(dir, 'tool-b/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: { name: 'b', description: 'Tool B' }
+      })
     )
     await writeFile(
       join(dir, 'tool-c/index.js'),
       `import { z } from 'zod'
 export const tool = {
-  name: 'c',
-  description: 'Tool C',
-  inputSchema: z.object({}),
-  outputSchema: z.object({}),
+  inputs: z.object({}),
+  outputs: z.object({}),
   handler: async () => ({})
 }`
+    )
+    await writeFile(
+      join(dir, 'tool-c/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: { name: 'c', description: 'Tool C' }
+      })
     )
 
     const tools = await loadTools(dir)
@@ -115,5 +149,87 @@ export const tool = {
     const dir = join(BASE, 'case6-missing')
     const tools = await loadTools(dir)
     t.assert.deepStrictEqual(tools, [])
+  })
+
+  await t.test('reads roles from tool package.json', async () => {
+    const dir = join(BASE, 'case7')
+    await mkdir(join(dir, 't'), { recursive: true })
+    await writeFile(
+      join(dir, 't/index.js'),
+      `import { z } from 'zod'
+export const tool = {
+  inputs: z.object({}),
+  outputs: z.object({}),
+  handler: async () => ({})
+}`
+    )
+    await writeFile(
+      join(dir, 't/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: { name: 'test.tool', description: 'A test tool', roles: ['pkg.role'] }
+      })
+    )
+
+    const tools = await loadTools(dir)
+    t.assert.deepStrictEqual(tools[0].roles, ['pkg.role'])
+  })
+
+  await t.test('root package.json mcq.roles overrides tool roles', async () => {
+    const root = join(BASE, 'case8-root')
+    const dir = join(root, 'tools')
+    await mkdir(join(dir, 't'), { recursive: true })
+    await writeFile(
+      join(dir, 't/index.js'),
+      `import { z } from 'zod'
+export const tool = {
+  inputs: z.object({}),
+  outputs: z.object({}),
+  handler: async () => ({})
+}`
+    )
+    await writeFile(
+      join(dir, 't/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: { name: 'test.tool', description: 'A test tool', roles: ['pkg.role'] }
+      })
+    )
+    await writeFile(
+      join(root, 'package.json'),
+      JSON.stringify({ mcq: { roles: { 'test.tool': ['root.role'] } } })
+    )
+
+    const tools = await loadTools(dir)
+    t.assert.deepStrictEqual(tools[0].roles, ['root.role'])
+  })
+
+  await t.test('throws when inline metadata is present', async () => {
+    const dir = join(BASE, 'case9')
+    await mkdir(join(dir, 't'), { recursive: true })
+    await writeFile(
+      join(dir, 't/index.js'),
+      `import { z } from 'zod'
+export const tool = {
+  name: 'nope',
+  description: 'nope',
+  roles: ['nope'],
+  inputs: z.object({}),
+  outputs: z.object({}),
+  handler: async () => ({})
+}`
+    )
+    await writeFile(
+      join(dir, 't/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: { name: 'test.tool', description: 'A test tool' }
+      })
+    )
+
+    await t.assert.rejects(
+      () => loadTools(dir),
+      /metadata must be in package\.json/i
+    )
   })
 })

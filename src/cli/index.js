@@ -1,12 +1,13 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --env-file-if-exists=.env
 
 import { sign } from '../jwt/index.js'
 import { parseArgs } from 'node:util'
 import { realpathSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdir, writeFile, access } from 'node:fs/promises'
+import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const COMMANDS = ['start', 'mint', 'status']
+const COMMANDS = ['start', 'mint', 'status', 'tool']
 
 const DEFAULTS = {
   start: { port: 7357, path: '/mcp' },
@@ -33,7 +34,7 @@ export const parseCommand = (args = []) => {
       parsed = parseArgs({
         args: rest,
         options: {
-          port: { type: 'string', default: String(defaults.port) },
+          port: { type: 'string', default: process.env.PORT || String(defaults.port) },
           path: { type: 'string', default: defaults.path }
         },
         strict: true,
@@ -106,6 +107,20 @@ export const parseCommand = (args = []) => {
     return { cmd, opts: {} }
   }
 
+  if (cmd === 'tool') {
+    const name = rest[0]
+    if (!name)
+      throw Object.assign(new Error('usage: mcq tool <name>'), { code: 2 })
+
+    if (!/^[a-z][a-z0-9-]*$/.test(name))
+      throw Object.assign(
+        new Error('name must be lowercase alphanumeric with hyphens'),
+        { code: 2 }
+      )
+
+    return { cmd, opts: { name } }
+  }
+
   return { cmd, opts: {} }
 
 }
@@ -135,29 +150,73 @@ const mint = opts => {
 }
 
 const start = async opts => {
-  const server = (await import('../http/server/index.js')).default
-  const { ratelimit, blocklist, stdoutlog, authorise, mcqserver } =
-    await import('../http/middlewares/index.js')
-
   const secret = env('JWT_SECRET')
 
   const toolsDir = process.env.TOOLS_DIR || './tools'
   const max = Number(process.env.RATE_LIMIT_PER_HOUR || 0)
   const list = parseCsv(process.env.JWT_BLOCKLIST).map(s => s.toLowerCase())
 
-  server()
-    .use(ratelimit({ max }))
-    .use(blocklist({ list }))
-    .use(authorise({ secret }))
-    .use(await mcqserver({ toolsDir, path: opts.path }))
-    .use(stdoutlog({ log: msg => process.stderr.write(msg) }))
-    .listen(opts.port, () => {
-      process.stdout.write(`http://127.0.0.1:${opts.port}${opts.path}\n`)
-    })
+  const { MCQ } = await import('../mcq/index.js')
+  const app = new MCQ(toolsDir, { path: opts.path })
+
+  app.listen(opts.port, {
+    secret,
+    rateLimitPerHour: max,
+    jwtBlocklist: list,
+    stderr: process.stderr
+  }, () => {
+    process.stdout.write(`http://127.0.0.1:${opts.port}${opts.path}\n`)
+  })
 }
 
 const status = () => {
   process.stdout.write('mcq: no managed daemon; use your process manager\n')
+}
+
+const exists = path => access(path).then(() => true).catch(() => false)
+
+const tool = async opts => {
+  const dir = join(process.cwd(), 'tools', opts.name)
+
+  if (await exists(dir))
+    throw Object.assign(new Error(`tools/${opts.name} already exists`), { code: 1 })
+
+  await mkdir(dir, { recursive: true })
+
+  const pkg = {
+    type: 'module',
+    mcq: {
+      name: `${opts.name}.pong`,
+      description: 'Responds to a ping with pong',
+      roles: []
+    }
+  }
+
+  const index = `import { z } from 'zod'
+
+const inputs = z.object({
+  ping: z.string().describe('Send a ping')
+})
+
+const outputs = z.object({
+  pong: z.string(),
+  ts: z.number()
+})
+
+export const tool = {
+  inputs,
+  outputs,
+  handler: async (args, ctx) => {
+    ctx.log('${opts.name}.pong', { sub: ctx.user?.sub })
+    return { pong: args.ping, ts: Date.now() }
+  }
+}
+`
+
+  await writeFile(join(dir, 'package.json'), JSON.stringify(pkg, null, 2) + '\n')
+  await writeFile(join(dir, 'index.js'), index)
+
+  process.stdout.write(`tools/${opts.name}/\n`)
 }
 
 const main = async () => {
@@ -165,13 +224,14 @@ const main = async () => {
   const { cmd, opts } = parseCommand(args)
 
   if (!cmd) {
-    process.stderr.write('Usage: mcq <start|mint|status>\n')
+    process.stderr.write('Usage: mcq <start|mint|status|tool>\n')
     process.exit(2)
   }
 
   if (cmd === 'mint') mint(opts)
   else if (cmd === 'start') await start(opts)
   else if (cmd === 'status') status()
+  else if (cmd === 'tool') await tool(opts)
 }
 
 const isMain = (() => {

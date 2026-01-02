@@ -6,6 +6,8 @@ import { mcqserver } from '../../src/http/middlewares/mcqserver/index.js'
 import { authorise } from '../../src/http/middlewares/auth/index.js'
 import server from '../../src/http/server/index.js'
 import { sign } from '../../src/jwt/index.js'
+import MCP from '../../src/mcp/mcp/index.js'
+import { loadTools } from '../../src/tooling/loader/index.js'
 
 const BASE = join(process.cwd(), 'test/http/fixtures-mcq')
 const SECRET = 'mcqserver-test-secret-32chars-long'
@@ -18,19 +20,29 @@ test('mcqserver middleware', async t => {
       join(BASE, 'whoami/index.js'),
       `import { z } from 'zod'
 export const tool = {
-  name: 'test.whoami',
-  description: 'Returns the current user sub',
-  inputSchema: z.object({}),
-  outputSchema: z.object({ sub: z.string() }),
+  inputs: z.object({}),
+  outputs: z.object({ sub: z.string() }),
   handler: async (args, ctx) => ({ sub: ctx.user?.sub || '' })
 }`
     )
+    await writeFile(
+      join(BASE, 'whoami/package.json'),
+      JSON.stringify({
+        type: 'module',
+        mcq: {
+          name: 'test.whoami',
+          description: 'Returns the current user sub'
+        }
+      })
+    )
 
     const token = sign({ sub: 'test-user', roles: ['db.read'] }, SECRET)
+    const tools = await loadTools(BASE)
+    const mcp = new MCP({ tools, path: '/mcp' })
 
     const app = server()
       .use(authorise({ secret: SECRET }))
-      .use(await mcqserver({ path: '/mcp', toolsDir: BASE }))
+      .use(mcqserver({ path: '/mcp', mcp }))
       .use((req, res) => { res.statusCode = 204; res.end() })
 
     const srv = await new Promise(resolve => {

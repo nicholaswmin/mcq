@@ -1,9 +1,8 @@
-import MCP from '../../../mcp/mcp/index.js'
 import { User } from '../../../core/user/index.js'
 
-export const mcqserver = async ({ path = '/mcp', toolsDir }) => {
-  const mcp = new MCP({ toolsDir, path })
-  await mcp.ready
+export const mcqserver = ({ path = '/mcp', mcp, ready } = {}) => {
+  if (!mcp || typeof mcp.http !== 'function')
+    throw new Error('mcqserver: mcp is required')
 
   const handler = mcp.http({
     getUser: req => req.user
@@ -17,6 +16,7 @@ export const mcqserver = async ({ path = '/mcp', toolsDir }) => {
     if (req.method !== 'POST' || url.pathname !== path)
       return next()
 
+    if (ready) await ready
     await handler(req, res)
   }
 }
